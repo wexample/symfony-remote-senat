@@ -59,7 +59,10 @@ class SenatDebatesClientTest extends TestCase
 
     /**
      * The reports, and the base of the debates dating them: the Sénat sat on
-     * 2024-11-13 and 2025-12-04, not on 2024-11-12.
+     * 2024-11-13 and 2025-12-04, not on 2024-11-12. The misnamed one named
+     * far in the future (`d20991204`): a day still to come whenever the test
+     * runs — named after one now past and past the base's last sitting, it
+     * would be read as named.
      */
     private function archives(): MockHttpClient
     {
@@ -69,7 +72,7 @@ class SenatDebatesClientTest extends TestCase
             $this->zip([
                 'cri/d20241113.xml' => $report,
                 'cri/d20241112.xml' => $report,
-                'cri/d20261204.xml' => file_get_contents(__DIR__.'/../Fixtures/d20261204.xml'),
+                'cri/d20991204.xml' => file_get_contents(__DIR__.'/../Fixtures/d20261204.xml'),
             ]),
             $this->zip(['debats.sql' => file_get_contents(__DIR__.'/../Fixtures/debats.sql')]),
         ]);
@@ -96,7 +99,7 @@ class SenatDebatesClientTest extends TestCase
         $client = $this->client($this->archives());
 
         $reports = $client->getReports();
-        $this->assertSame(['d20261204.xml', 'd20241113.xml', 'd20241112.xml'], array_map('basename', $reports));
+        $this->assertSame(['d20991204.xml', 'd20241113.xml', 'd20241112.xml'], array_map('basename', $reports));
         // Read from disk: the mock has no answer left.
         $this->assertCount(3, $client->getReports());
         $this->assertFileExists($this->cacheDir.'/calendar.json');
@@ -121,15 +124,15 @@ class SenatDebatesClientTest extends TestCase
         $client = $this->client($this->archives());
         $client->getReports();
 
-        $points = $client->readReport($this->cacheDir.'/cri/d20261204.xml');
+        $points = $client->readReport($this->cacheDir.'/cri/d20991204.xml');
 
         $this->assertSame(['2025-12-04'], array_values(array_unique(array_map(static fn ($point): string => $point->date->format('Y-m-d'), $points))));
-        $this->assertSame('20261204:par_21', $points[1]->key, 'The key stays the file\'s: the point is the same one.');
+        $this->assertSame('20991204:par_21', $points[1]->key, 'The key stays the file\'s: the point is the same one.');
 
         [$anomaly] = $this->anomalies();
         $this->assertSame(SenatDebatesClient::CODE_MISDATED, $anomaly->code);
-        $this->assertSame('d20261204.xml', $anomaly->fingerprint);
-        $this->assertSame(['file' => 'd20261204.xml', 'named' => '2026-12-04', 'day' => '2025-12-04'], $anomaly->context);
+        $this->assertSame('d20991204.xml', $anomaly->fingerprint);
+        $this->assertSame(['file' => 'd20991204.xml', 'named' => '2099-12-04', 'day' => '2025-12-04'], $anomaly->context);
     }
 
     public function testAReportTheCalendarCannotDateIsLeftOutAndSignalled(): void
