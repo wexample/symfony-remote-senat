@@ -4,6 +4,8 @@ namespace Wexample\SymfonyRemoteSenat\DependencyInjection;
 
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Wexample\SymfonyHelpers\DependencyInjection\AbstractWexampleSymfonyExtension;
+use Wexample\SymfonyRemote\Helper\ClientOptionsConfigHelper;
+use Wexample\SymfonyRemoteSenat\Service\SenatDebatesClient;
 
 class WexampleSymfonyRemoteSenatExtension extends AbstractWexampleSymfonyExtension
 {
@@ -20,5 +22,8 @@ class WexampleSymfonyRemoteSenatExtension extends AbstractWexampleSymfonyExtensi
             __DIR__,
             $container
         );
+
+        $container->getDefinition(SenatDebatesClient::class)
+            ->setArgument('$options', ClientOptionsConfigHelper::createDefinition($config['debates']['options']));
     }
 }

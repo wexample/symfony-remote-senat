@@ -5,13 +5,13 @@ namespace Wexample\SymfonyRemoteSenat\Service;
 use DateTimeImmutable;
 use LogicException;
 use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\Service\ResetInterface;
+use Wexample\PhpApi\Common\ClientOptions;
 use Wexample\PhpRemote\Class\RemoteReporter;
 use Wexample\PhpRemote\Class\RemoteStatus;
 use Wexample\PhpRemote\Exception\RemoteException;
-use Wexample\PhpRemote\Interface\RemoteInterface;
+use Wexample\SymfonyRemote\Class\AbstractHttpRemote;
 use Wexample\SymfonyRemoteSenat\Class\DebatePoint;
 use Wexample\SymfonyRemoteSenat\Class\SittingCalendar;
 use ZipArchive;
@@ -32,7 +32,7 @@ use ZipArchive;
  * is read at the last sitting before the one it announces at its end, signalled
  * `misdated_report`; one announcing none, `undated_report`, and left out.
  */
-class SenatDebatesClient implements RemoteInterface, ResetInterface
+class SenatDebatesClient extends AbstractHttpRemote implements ResetInterface
 {
     public const string KEY = 'senat_debates';
 
@@ -47,14 +47,16 @@ class SenatDebatesClient implements RemoteInterface, ResetInterface
     private ?SittingCalendar $calendar = null;
 
     public function __construct(
-        private readonly HttpClientInterface $httpClient,
+        HttpClientInterface $httpClient,
         private readonly SenatReportParser $parser,
         private readonly Filesystem $filesystem,
         private readonly RemoteReporter $reporter,
         private readonly string $cacheDir,
         private readonly string $url = self::DEFAULT_URL,
         private readonly string $calendarUrl = self::DEFAULT_CALENDAR_URL,
+        ClientOptions $options = new ClientOptions(timeout: 120),
     ) {
+        parent::__construct($httpClient, $options);
     }
 
     /**
@@ -75,15 +77,14 @@ class SenatDebatesClient implements RemoteInterface, ResetInterface
         return 'Sénat, comptes rendus des séances';
     }
 
-    public function checkStatus(): RemoteStatus
+    protected function probe(): RemoteStatus
     {
-        if (! class_exists(ZipArchive::class)) {
-            return RemoteStatus::unconfigured('The zip extension is missing.');
-        }
+        return $this->checkLastModified($this->url);
+    }
 
-        $headers = $this->httpClient->request('HEAD', $this->url)->getHeaders();
-
-        return RemoteStatus::up('Made '.($headers['last-modified'][0] ?? 'at an unknown date').'.');
+    protected function getUnconfiguredReason(): ?string
+    {
+        return class_exists(ZipArchive::class) ? null : 'The zip extension is missing.';
     }
 
     /**
@@ -96,7 +97,7 @@ class SenatDebatesClient implements RemoteInterface, ResetInterface
         $dir = $this->cacheDir.'/cri';
 
         if ($refresh || ! is_dir($dir)) {
-            $this->download($dir);
+            $this->downloadReports($dir);
         }
 
         if ($refresh || ! is_file($this->calendarPath())) {
@@ -221,7 +222,7 @@ class SenatDebatesClient implements RemoteInterface, ResetInterface
      * Downloaded and unpacked aside, then moved in place: a directory there is a
      * complete one.
      */
-    private function download(string $dir): void
+    private function downloadReports(string $dir): void
     {
         $archive = $this->cacheDir.'/cri.zip';
         $partial = $dir.'.part';
@@ -261,23 +262,7 @@ class SenatDebatesClient implements RemoteInterface, ResetInterface
             throw new LogicException(sprintf('The zip extension is missing: unpack "%s" into "%s" by other means.', $url, $this->cacheDir));
         }
 
-        $this->filesystem->remove($path);
-        $this->filesystem->mkdir($this->cacheDir);
-
-        try {
-            $response = $this->httpClient->request('GET', $url, ['timeout' => 120]);
-            $file = fopen($path, 'w');
-
-            foreach ($this->httpClient->stream($response) as $chunk) {
-                fwrite($file, $chunk->getContent());
-            }
-
-            fclose($file);
-        } catch (ExceptionInterface $exception) {
-            $this->filesystem->remove($path);
-
-            throw new RemoteException(self::KEY, sprintf('Unable to download "%s": %s', $url, $exception->getMessage()), $exception);
-        }
+        $this->download($url, $path);
     }
 
     private function openZip(string $path): ZipArchive

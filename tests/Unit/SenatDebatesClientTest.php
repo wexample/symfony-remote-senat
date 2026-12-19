@@ -3,13 +3,19 @@
 namespace Wexample\SymfonyRemoteSenat\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Wexample\PhpApi\Common\ClientOptions;
 use Wexample\PhpRemote\Class\RemoteReporter;
 use Wexample\PhpRemote\Class\RemoteSignal;
 use Wexample\PhpRemote\Enum\RemoteSignalKind;
+use Wexample\PhpRemote\Enum\RemoteState;
 use Wexample\PhpRemote\Exception\RemoteException;
+use Wexample\SymfonyRemote\Tests\Traits\TestCase\RemoteTestCaseTrait;
+use Wexample\SymfonyRemoteSenat\DependencyInjection\WexampleSymfonyRemoteSenatExtension;
 use Wexample\SymfonyRemoteSenat\Service\SenatDebatesClient;
 use Wexample\SymfonyRemoteSenat\Service\SenatReportParser;
 use Wexample\SymfonyRemoteSenat\Tests\Fixtures\Reporter\RecordingDispatcher;
@@ -17,6 +23,8 @@ use ZipArchive;
 
 class SenatDebatesClientTest extends TestCase
 {
+    use RemoteTestCaseTrait;
+
     private string $cacheDir;
 
     private RecordingDispatcher $dispatcher;
@@ -32,9 +40,38 @@ class SenatDebatesClientTest extends TestCase
         (new Filesystem())->remove($this->cacheDir);
     }
 
-    private function client(MockHttpClient $httpClient): SenatDebatesClient
+    private function client(HttpClientInterface $httpClient): SenatDebatesClient
     {
         return new SenatDebatesClient($httpClient, new SenatReportParser(), new Filesystem(), new RemoteReporter($this->dispatcher), $this->cacheDir, 'https://senat.example/cri.zip', 'https://senat.example/debats.zip');
+    }
+
+    public function testItFollowsTheNormOfTheRemotes(): void
+    {
+        $this->assertRemoteIsNamed($this->client(new MockHttpClient([])));
+        $this->assertRemoteChecksOnce(fn (HttpClientInterface $httpClient): SenatDebatesClient => new SenatDebatesClient(
+            $httpClient,
+            new SenatReportParser(),
+            new Filesystem(),
+            new RemoteReporter($this->dispatcher),
+            $this->cacheDir,
+            options: new ClientOptions(retries: 3, retryDelay: 30),
+        ));
+    }
+
+    public function testTheStatusSaysWhenTheArchiveWasMade(): void
+    {
+        $status = $this->client(new MockHttpClient(new MockResponse('', ['response_headers' => ['Last-Modified' => 'Thu, 19 Nov 2026 02:00:00 GMT']])))->checkStatus();
+
+        $this->assertSame(RemoteState::Up, $status->state);
+        $this->assertSame('Made Thu, 19 Nov 2026 02:00:00 GMT.', $status->message);
+    }
+
+    public function testTheExtensionBuildsItFromTheBundlesConfiguration(): void
+    {
+        $client = $this->buildRemoteService(new WexampleSymfonyRemoteSenatExtension(), SenatDebatesClient::class, ['debates' => ['options' => ['retries' => 2]]]);
+
+        $this->assertEquals(new ClientOptions(timeout: 120, retries: 2), (new ReflectionProperty($client, 'options'))->getValue($client));
+        $this->assertSame(SenatDebatesClient::DEFAULT_URL, (new ReflectionProperty($client, 'url'))->getValue($client));
     }
 
     /**

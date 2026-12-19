@@ -4,6 +4,7 @@ namespace Wexample\SymfonyRemoteSenat\DependencyInjection;
 
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
+use Wexample\SymfonyRemote\Helper\ClientOptionsConfigHelper;
 use Wexample\SymfonyRemoteSenat\Service\SenatDebatesClient;
 
 class Configuration implements ConfigurationInterface
@@ -24,6 +25,7 @@ class Configuration implements ConfigurationInterface
                         ->scalarNode('url')->defaultValue(SenatDebatesClient::DEFAULT_URL)->end()
                         ->scalarNode('calendar_url')->defaultValue(SenatDebatesClient::DEFAULT_CALENDAR_URL)->info('The base of the debates, which dates the reports.')->end()
                     ->end()
+                    ->append(ClientOptionsConfigHelper::createNode(timeout: 120))
                 ->end()
             ->end();
 

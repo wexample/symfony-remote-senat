@@ -38,4 +38,5 @@ wexample_symfony_remote_senat:
   debates:
     url: 'https://data.senat.fr/data/debats/cri.zip'
     calendar_url: 'https://data.senat.fr/data/debats/debats.zip'
+    options: { timeout: 120 }    # php-api ClientOptions, in seconds; `retries` for a download tried again
 ```
