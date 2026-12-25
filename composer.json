@@ -46,8 +46,5 @@
     "install": {
       "bundle_env": "all"
     }
-  },
-  "suggest": {
-    "ext-zip": "To unpack the archive: without it, the remote reads Unconfigured."
   }
 }
