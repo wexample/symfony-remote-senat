@@ -1,7 +1,7 @@
 {
   "name": "wexample/symfony-remote-senat",
   "description": "The Sénat's open data (data.senat.fr), as symfony-remotes: the verbatim reports of its sittings, read into debate points",
-  "version": "4.0.2",
+  "version": "4.0.3",
   "type": "library",
   "license": "MIT",
   "autoload": {

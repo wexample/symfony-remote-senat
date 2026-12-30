@@ -1,6 +1,6 @@
 # symfony-remote-senat
 
-Version: 4.0.2
+Version: 4.0.3
 
 The Sénat's open data (data.senat.fr), as symfony-remotes: the verbatim reports of its sittings, read into debate points
 
